@@ -4,27 +4,22 @@ A local FastAPI + vanilla JavaScript application for the existing Word translati
 
 ## Start on Windows
 
-1. Extract the ZIP into a new folder, and open PowerShell in the resulting `word_translator` directory.
-2. If you already have a working `models/hunyuan.py`, copy it into the new directory over the bundled fallback. It should expose the constructor, `translate(text)`, `prepare_prompt(text)`, `model_name`, `num_ctx`, `num_predict`, `cache` and `failed_translations` from the previous project. Keeping it preserves the exact prompt/cache key.
-3. Optionally copy your existing `cache/translations.db` into `word_translator/cache/translations.db`. Stop old translation processes before copying. The existing cache schema and revision are unchanged. If your original prompt or settings differ, those entries will correctly miss.
-4. In your preferred Python environment (Python 3.10+):
+python -m pip install -r requirements.txt
 
-       python -m pip install -r requirements.txt
+Make sure Ollama is running, and check the model:
 
-5. Make sure Ollama is running, and check the model:
+    ollama list
+    ollama pull hf.co/tencent/Hy-MT3-1.8B-GGUF:Q8_0
 
-       ollama list
-       ollama pull hf.co/tencent/Hy-MT3-1.8B-GGUF:Q8_0
+Only pull if the model is not already installed. Optional larger model:
 
-   Only pull if the model is not already installed. Optional larger model:
+    ollama pull hf.co/tencent/Hy-MT3-7B-GGUF:Q4_K_M
 
-       ollama pull hf.co/tencent/Hy-MT3-7B-GGUF:Q4_K_M
+Start:
 
-6. Start:
+    python server.py
 
-       python server.py
-
-7. Open **http://127.0.0.1:8000**. Choose a DOCX and source/target language; submit. Watch progress, then download the document. The download is the job-specific verified file, not a shared translated.docx.
+Open **http://127.0.0.1:8000**. Choose a DOCX and source/target language; submit. Watch progress, then download the document. The download is the job-specific verified file, not a shared translated.docx.
 
 The bundled model uses the raw Ollama endpoint `http://localhost:11434/api/generate` with the known Hy-MT3 special-token prompt and a conservative byte-based split budget. It does not download Hugging Face tokenizers or require PyTorch. If your existing translator uses requests, retain its dependencies as well.
 
@@ -45,15 +40,15 @@ You can merge these files into your existing project instead of starting a new f
 
 ## API
 
-| Method | Path | Purpose |
-| --- | --- | --- |
-| GET | / | Frontend |
-| GET | /api/health | Backend and Ollama status |
-| GET | /api/models | Configured models and languages |
-| POST | /api/jobs | Multipart: file, source_lang, target_lang, model_key |
-| GET | /api/jobs/{job_id} | Progress and status |
-| POST | /api/jobs/{job_id}/cancel | Cancel queued job or request active-job cancellation |
-| GET | /api/jobs/{job_id}/download | Check verified result and download |
+| Method | Path                        | Purpose                                              |
+| ------ | --------------------------- | ---------------------------------------------------- |
+| GET    | /                           | Frontend                                             |
+| GET    | /api/health                 | Backend and Ollama status                            |
+| GET    | /api/models                 | Configured models and languages                      |
+| POST   | /api/jobs                   | Multipart: file, source_lang, target_lang, model_key |
+| GET    | /api/jobs/{job_id}          | Progress and status                                  |
+| POST   | /api/jobs/{job_id}/cancel   | Cancel queued job or request active-job cancellation |
+| GET    | /api/jobs/{job_id}/download | Check verified result and download                   |
 
 API docs: http://127.0.0.1:8000/docs
 
@@ -81,6 +76,7 @@ The server queues the job and returns HTTP 202 with its ID. The frontend polls e
 The tests use a stub translator, verify the DOCX output, and cover cache reuse, queued and active cancellation, queue capacity, invalid uploads, blocked cross-origin submission, failed jobs, and tamper detection. They do not require Ollama.
 
 Manual browser smoke test (Ollama running):
+
 - Confirm health indicator, select a DOCX, and submit.
 - Confirm job ID/progress and download appear.
 - Open the downloaded Word document; confirm translation and layout.
