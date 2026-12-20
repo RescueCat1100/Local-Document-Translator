@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Document Translator</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <div class="top-inner">
+    <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">文<span>A</span></span><span>Document Translator</span></a>
+    <div id="health" class="health" role="status"><span class="dot"></span> Checking Ollama…</div>
+  </div>
+</header>
+<main>
+  <section class="intro">
+    <p class="eyebrow">LOCAL DOCUMENT TRANSLATION</p>
+    <h1>Translate your documents.</h1>
+    <p>Translate Word files into Vietnamese or another supported language, while preserving the original document structure.</p>
+  </section>
+  <div class="workspace">
+    <section class="panel upload-panel" aria-labelledby="new-title">
+      <h2 id="new-title">New translation</h2>
+      <form id="upload-form">
+        <div id="dropzone" class="dropzone">
+          <span class="upload-icon" aria-hidden="true">↑</span>
+          <strong id="file-label">Drop a Word document here</strong>
+          <span id="file-note">DOCX files up to 25 MiB</span>
+          <label class="choose" for="file">Choose file</label>
+          <input id="file" name="file" type="file" accept=".docx" aria-label="Choose Word document">
+        </div>
+        <div class="lang-row">
+          <label>From<select id="source" name="source_lang"></select></label>
+          <span class="arrow" aria-hidden="true">→</span>
+          <label>To<select id="target" name="target_lang"></select></label>
+        </div>
+        <label>Translation model<select id="model" name="model_key"></select></label>
+        <p id="model-note" class="small muted"></p>
+        <button type="submit" class="primary" id="submit">Translate document <span aria-hidden="true">→</span></button>
+        <p class="message" id="message" role="alert"></p>
+      </form>
+      <div class="local-note"><span aria-hidden="true">●</span> Files are processed on this computer. No cloud translation API is used.</div>
+    </section>
+    <section class="panel jobs-panel" aria-labelledby="jobs-title">
+      <div class="section-head"><div><h2 id="jobs-title">Translation jobs</h2><p class="muted">One document is processed at a time.</p></div><span class="count" id="active-count">0 active</span></div>
+      <div id="jobs" aria-live="polite">
+        <div class="empty"><span class="file-symbol" aria-hidden="true">▤</span><strong>No translations yet</strong><p>Upload a document to start a job. Its progress and download will appear here.</p></div>
+      </div>
+    </section>
+  </div>
+  <footer>Output files are verified before download. Review warnings for any potentially incomplete text or formatting.</footer>
+</main>
+<template id="job-template">
+  <article class="job">
+    <div class="job-header"><span class="file-symbol" aria-hidden="true">▤</span><div class="job-name"><strong class="filename"></strong><span class="meta"></span></div><span class="status"></span></div>
+    <div class="phase-row"><span class="phase"></span><strong class="percent"></strong></div>
+    <div class="track" role="progressbar" aria-label="Job progress" aria-valuemin="0" aria-valuemax="100"><div class="fill"></div></div>
+    <div class="detail"></div>
+    <div class="warning" hidden></div>
+    <div class="job-actions"><a class="download" hidden>Download DOCX ↓</a><button type="button" class="cancel" hidden>Cancel</button><button type="button" class="dismiss" hidden>Remove from list</button></div>
+  </article>
+</template>
+</body>
+</html>
