@@ -11,8 +11,10 @@ from models.hunyuan import HunyuanTranslator
 from config import BASE_DIR, JOBS_ROOT, CACHE_PATH, LANGUAGES, MODELS, DEFAULT_MODEL, OLLAMA_URL
 from utils.job_queue import JobCancelled, JobControl
 from document.processor import DocumentProcessor
+from document.pdf_converter import PDFInputError, convert_pdf, prepare_for_translation
 from utils.translation_cache import SQLiteTranslationCache
 from utils.translation_validator import validate_translations
+from utils.terminology import Terminology, TerminologyError
 from utils.job_output import JobOutput, JobProgress, expected_body_texts
 
 def translate_document(input_path, source_lang="en", target_lang="vi", *,
@@ -25,8 +27,8 @@ def translate_document(input_path, source_lang="en", target_lang="vi", *,
         raise ValueError("Unsupported language code")
     if model_key not in MODELS:
         raise ValueError("Unsupported model")
-    if input_path.suffix.lower() != ".docx" or not input_path.is_file():
-        raise ValueError("Input must be an existing DOCX file")
+    if input_path.suffix.lower() not in {".docx", ".pdf"} or not input_path.is_file():
+        raise ValueError("Input must be an existing DOCX or PDF file")
     job = JobOutput(jobs_root, input_path.name, source_lang, target_lang)
     try:
         job.snapshot_input(input_path)
@@ -48,8 +50,29 @@ def run_job(job, *, cache_path=CACHE_PATH, show_progress=False,
     try:
         control.check()
         job.update(status="processing", model_key=model_key)
+        is_pdf_input = job.source_path.suffix == ".pdf"
+        conversion_report = None
+        conversion_time = 0.0
+        document_path = job.source_path
+        if is_pdf_input:
+            progress.report("extraction", "converting")
+            t_conversion = perf_counter()
+            raw_path = job.root / "input" / "converted.docx"
+            document_path = job.root / "input" / "prepared.docx"
+            conversion_report = convert_pdf(job.source_path, raw_path)
+            job.write_report("conversion_report", conversion_report)
+            job.update(conversion_summary=conversion_report)
+            control.check()
+            if conversion_report["coverage_below_minimum"]:
+                raise PDFInputError("PDF conversion lost substantial text. Inspect the converted Word document or use a different converter.")
+            conversion_report["reflow_adjustments"] = prepare_for_translation(raw_path, document_path)
+            job.write_report("conversion_report", conversion_report)
+            job.update(conversion_summary=conversion_report)
+            conversion_time = perf_counter() - t_conversion
+            progress.report("extraction", "converting", 1, 1, "document")
+            control.check()
         progress.report("extraction", "extracting")
-        processor = DocumentProcessor(job.source_path,
+        processor = DocumentProcessor(document_path,
                                       ignore_font_family=False,
                                       ignore_character_spacing=True)
         texts = processor.extract()
@@ -58,13 +81,28 @@ def run_job(job, *, cache_path=CACHE_PATH, show_progress=False,
                    total_paragraphs=processor.total_paragraphs,
                    skipped_paragraphs=processor.skipped_paragraphs)
         if not texts:
+            if is_pdf_input:
+                raise PDFInputError("No translatable Word text found after PDF conversion.")
             raise ValueError("No supported translatable content found")
 
+        terminology = Terminology.load(source_lang, target_lang)
         translator = translator_factory(
             source_lang=source_lang, target_lang=target_lang,
             model_size=model["model_size"], quantization=model["quantization"], max_input_tokens=2048,
             num_ctx=8192, num_predict=4096, base_url=OLLAMA_URL,
         )
+        # Bundled Hy-MT3 supports the native terminology prompt. Custom older
+        # model adapters still receive source-conditioned post-processing.
+        supports_prompt = callable(getattr(translator, "set_terminology", None))
+        if supports_prompt:
+            translator.set_terminology(terminology)
+        translate_raw = getattr(translator, "translate_unchecked", translator.translate)
+        terminology_records = []
+        terminology_summary = {"entries":len(terminology.entries), "matched_segments":0,
+                               "matched_occurrences":0, "corrections":0, "missing_terms":0,
+                               "prompt_enabled":supports_prompt}
+        job.update(terminology_summary=terminology_summary.copy(),
+                   terminology_fingerprint=terminology.fingerprint)
         cache_settings = {
             "model": translator.model_name, "source_lang": source_lang,
             "target_lang": target_lang, "num_ctx": translator.num_ctx,
@@ -85,7 +123,18 @@ def run_job(job, *, cache_path=CACHE_PATH, show_progress=False,
                         items, desc=phase, unit=unit, disable=not show_progress
                     ), start=1):
                         control.check()
-                        results.append(translator.translate(text))
+                        translated = translate_raw(text)
+                        if text not in translator.failed_translations and source_lang != target_lang:
+                            translated, term_report = terminology.apply(text, translated)
+                            if term_report["matched"]:
+                                terminology_summary["matched_segments"] += 1
+                                terminology_summary["matched_occurrences"] += term_report["matched"]
+                                terminology_summary["corrections"] += len(term_report["corrections"])
+                                terminology_summary["missing_terms"] += len(term_report["missing"])
+                                if term_report["corrections"] or term_report["missing"]:
+                                    terminology_records.append({"stage":phase,"segment":completed,
+                                                                **term_report})
+                        results.append(translated)
                         control.check()
                         progress.report(stage, phase, completed, total, unit, cache=cache)
                     return results
@@ -96,6 +145,8 @@ def run_job(job, *, cache_path=CACHE_PATH, show_progress=False,
                 primary_failures = dict(translator.failed_translations)
                 job.write_report("failed_translations", {"primary": primary_failures,
                                                         "formatting": {}})
+                job.write_report("terminology_report", {"summary": terminology_summary,
+                    "glossary_fingerprint": terminology.fingerprint, "records": terminology_records})
                 progress.report("validation", "validating", cache=cache)
                 t = perf_counter()
                 validation = validate_translations(texts, translations,
@@ -133,6 +184,9 @@ def run_job(job, *, cache_path=CACHE_PATH, show_progress=False,
 
         job.write_report("failed_translations", {"primary": primary_failures,
                                                  "formatting": formatting_failures})
+        job.write_report("terminology_report", {"summary": terminology_summary,
+            "glossary_fingerprint": terminology.fingerprint, "records": terminology_records})
+        job.update(terminology_summary=terminology_summary)
         job.write_report("formatting_report", {
             "statistics": dict(processor.formatting_stats),
             "style_differences": dict(processor.style_difference_stats),
@@ -143,15 +197,20 @@ def run_job(job, *, cache_path=CACHE_PATH, show_progress=False,
         })
         warnings = {key: count for key, count in {
             "flagged_segments": summary["flagged_segments"],
+            "terminology_missing": terminology_summary["missing_terms"],
             "skipped_paragraphs": processor.skipped_paragraphs,
             "unresolved_formatting_anchors": processor.formatting_stats["unresolved_anchors"],
             "notation_warnings": len(processor.notation_report),
             "formatting_inference_failures": len(formatting_failures),
+            "pdf_conversion_coverage_warning": int(bool(conversion_report and conversion_report["coverage_warning"])),
+            "pdf_conversion_pages_without_native_text": len(conversion_report["pages_without_native_text"]) if conversion_report else 0,
         }.items() if count}
         progress.report("verification", "verifying")
-        job.update(formatting_statistics=dict(processor.formatting_stats),
+        job.update(skipped_paragraphs=processor.skipped_paragraphs,
+                   formatting_statistics=dict(processor.formatting_stats),
                    cache={"hits": hits, "misses": misses},
-                   timings={"inference_seconds": round(inference_time, 3),
+                   timings={"conversion_seconds": round(conversion_time, 3),
+                            "inference_seconds": round(inference_time, 3),
                             "validation_seconds": round(validation_time, 3),
                             "formatting_seconds": round(formatting_time, 3)})
         control.begin_commit()
@@ -166,7 +225,7 @@ def run_job(job, *, cache_path=CACHE_PATH, show_progress=False,
         job.cancel()
         return job.manifest
     except Exception as error:
-        job.fail(error)
+        job.fail(error, public_message=str(error) if isinstance(error, (PDFInputError, TerminologyError)) else None)
         print(f"Failed job: {job.job_id}")
         raise
 
@@ -175,5 +234,5 @@ if __name__ == "__main__":
     print("Available languages: en, zh, ru, vi")
     source = input("Source language [en]: ").strip() or "en"
     target = input("Target language [vi]: ").strip() or "vi"
-    path = input("Input DOCX [input.docx]: ").strip() or "input.docx"
+    path = input("Input DOCX/PDF [input.docx]: ").strip() or "input.docx"
     translate_document(path, source, target)

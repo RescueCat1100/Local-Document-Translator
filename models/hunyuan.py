@@ -5,8 +5,10 @@ constructor and translate(), prepare_prompt(), cache, failed_translations.
 """
 import logging
 import re
+import unicodedata
 import json
 from urllib.request import Request, urlopen
+from utils.terminology import Terminology
 
 LOGGER = logging.getLogger(__name__)
 
@@ -25,6 +27,12 @@ class HunyuanTranslator:
         self.base_url = base_url.rstrip("/")
         self.cache = {}
         self.failed_translations = {}
+        self.terminology = Terminology.load(source_lang, target_lang)
+
+    def set_terminology(self, terminology):
+        if (terminology.source_lang, terminology.target_lang) != (self.source_lang, self.target_lang):
+            raise ValueError("Glossary language pair does not match the translator")
+        self.terminology = terminology
 
     def prepare_prompt(self, text):
         if "zh" in (self.source_lang, self.target_lang):
@@ -38,13 +46,14 @@ class HunyuanTranslator:
                       "Note that you should only output the translated "
                       "result without any additional explanation:\n\n"
                       f"{text}")
-        return "<｜hy_begin▁of▁sentence｜><｜hy_User｜>" + prompt + "<｜hy_Assistant｜>"
+        prefix = self.terminology.prompt_prefix(text, chinese="zh" in (self.source_lang,self.target_lang))
+        return "<｜hy_begin▁of▁sentence｜><｜hy_User｜>" + prefix + prompt + "<｜hy_Assistant｜>"
 
     def count_tokens(self, text):
         return len(self.prepare_prompt(text).encode("utf-8"))
 
     def split_text(self, text):
-        remaining = text.strip()
+        remaining = unicodedata.normalize("NFC", text.strip())
         chunks = []
         while remaining:
             if self.count_tokens(remaining) <= self.max_input_tokens:
@@ -68,6 +77,18 @@ class HunyuanTranslator:
                 cut = spaces[-1].start()
             else:
                 cut = best
+            # Do not split a matched multi-word term across requests.
+            for match in self.terminology.matches(remaining):
+                if match.start < cut < match.end:
+                    if match.start > 0:
+                        cut = match.start
+                    elif self.count_tokens(remaining[:match.end]) <= self.max_input_tokens:
+                        cut = match.end
+                    else:
+                        raise ValueError("Glossary term exceeds input budget")
+                    break
+            if not cut or self.count_tokens(remaining[:cut]) > self.max_input_tokens:
+                raise ValueError("Unable to fit text and terminology in input budget")
             chunks.append(remaining[:cut].strip())
             remaining = remaining[cut:].strip()
         return chunks
@@ -89,7 +110,8 @@ class HunyuanTranslator:
             raise ValueError("Empty translation")
         return result
 
-    def translate(self, text):
+    def translate_unchecked(self, text):
+        """Return model output; cache raw chunks, not post-processed text."""
         if not text.strip() or self.source_lang == self.target_lang:
             return text
         try:
@@ -106,6 +128,12 @@ class HunyuanTranslator:
             LOGGER.warning("Translation request failed: %s", error)
             self.failed_translations[text] = str(error)
             return text
+
+    def translate(self, text):
+        result = self.translate_unchecked(text)
+        if text in self.failed_translations or self.source_lang == self.target_lang:
+            return result
+        return self.terminology.apply(text, result)[0]
 
     def translate_batch(self, texts):
         return [self.translate(text) for text in texts]

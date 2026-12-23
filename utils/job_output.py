@@ -15,7 +15,7 @@ from docx import Document
 from docx.oxml.ns import qn
 
 READY = {"completed", "completed_with_warnings"}
-REPORTS = {"failed_translations", "formatting_report", "validation_report", "error"}
+REPORTS = {"failed_translations", "formatting_report", "validation_report", "conversion_report", "terminology_report", "error"}
 
 
 def _now():
@@ -114,20 +114,24 @@ class JobOutput:
     def __init__(self, jobs_root, original_name, source_lang, target_lang):
         if not re.fullmatch(r"[a-z]{2,3}", target_lang):
             raise ValueError("Invalid target language code")
+        original_name = _display_name(original_name)
+        extension = Path(original_name).suffix.lower()
+        if extension not in {".docx", ".pdf"}:
+            raise ValueError("Unsupported file format")
         self.job_id = uuid4().hex
         self.root = Path(jobs_root) / self.job_id
         self.root.mkdir(parents=True, exist_ok=False)
         for name in ("input", "result", "reports"):
             (self.root / name).mkdir()
-        self.source_path = self.root / "input" / "source.docx"
+        self.source_path = self.root / "input" / ("source" + extension)
         self.result_path = self.root / "result" / "translated.docx"
         self.stage_path = self.root / "result" / ".translated.tmp.docx"
         self.manifest_path = self.root / "manifest.json"
-        original_name = _display_name(original_name)
         self.manifest = {
             "schema_version": 1, "job_id": self.job_id, "status": "pending",
             "created_at": _now(), "updated_at": _now(),
-            "original_name": original_name, "source_lang": source_lang,
+            "original_name": original_name, "document_type": extension[1:], "output_type": "docx",
+            "source_lang": source_lang,
             "target_lang": target_lang, "result": None,
             "stage": "pending",
             "progress": {"phase": "pending", "completed": None, "total": None,
@@ -161,7 +165,7 @@ class JobOutput:
                     stage="finished", warnings=warnings, finished_at=_now(),
                     progress={"phase": "finished", "completed": None, "total": None,
                               "unit": None, "overall_percent": 100.0},
-                    result={"filename": "translated.docx",
+                    result={"filename": self.result_path.name,
                             "download_name": self.download_name, **metadata})
         return self.result_path
 
@@ -171,13 +175,13 @@ class JobOutput:
         self.update(status="cancelled", stage="finished", result=None,
                     finished_at=_now())
 
-    def fail(self, error):
+    def fail(self, error, *, public_message=None):
         # Do not leave a downloadable result for a failed job.
         self.stage_path.unlink(missing_ok=True)
         self.result_path.unlink(missing_ok=True)
         self.update(status="failed", result=None, finished_at=_now(),
                     failed_stage=self.manifest.get("stage"), stage="finished",
-                    error="Translation could not be completed.")
+                    error=public_message or "Translation could not be completed.")
         self.write_report("error", {"type": type(error).__name__,
                                      "message": str(error),
                                      "traceback": traceback.format_exc()})
@@ -187,6 +191,7 @@ class JobOutput:
 class JobProgress:
     """Single-worker progress writer; persist stage transitions and throttle counters."""
     RANGES = {
+        ("extraction", "converting"): (0, 5),
         ("extraction", "extracting"): (0, 8),
         ("translation", "paragraphs"): (8, 78),
         ("validation", "validating"): (78, 82),
@@ -235,7 +240,11 @@ def get_download_path(jobs_root, job_id):
     if manifest.get("job_id") != job_id or manifest.get("status") not in READY:
         raise ValueError("Job is not ready for download")
     result = manifest.get("result") or {}
-    path = root / "result" / "translated.docx"
+    # Preserve access to verified PDF outputs produced by previous versions.
+    kind = manifest.get("output_type", manifest.get("document_type", "docx"))
+    if kind not in {"docx", "pdf"}:
+        raise ValueError("Unsupported manifest document type")
+    path = root / "result" / f"translated.{kind}"
     if (result.get("filename") != path.name or not path.is_file()
             or path.stat().st_size != result.get("size_bytes")
             or sha256_file(path) != result.get("sha256")):

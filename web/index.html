@@ -18,7 +18,7 @@
   <section class="intro">
     <p class="eyebrow">LOCAL DOCUMENT TRANSLATION</p>
     <h1>Translate your documents.</h1>
-    <p>Translate Word files into Vietnamese or another supported language, while preserving the original document structure.</p>
+    <p>Translate Word and text-based PDF files. All translations are returned as editable Word documents.</p>
   </section>
   <div class="workspace">
     <section class="panel upload-panel" aria-labelledby="new-title">
@@ -26,10 +26,10 @@
       <form id="upload-form">
         <div id="dropzone" class="dropzone">
           <span class="upload-icon" aria-hidden="true">↑</span>
-          <strong id="file-label">Drop a Word document here</strong>
-          <span id="file-note">DOCX files up to 25 MiB</span>
+          <strong id="file-label">Drop a Word or PDF document here</strong>
+          <span id="file-note">DOCX or PDF files up to 25 MiB · Word output</span>
           <label class="choose" for="file">Choose file</label>
-          <input id="file" name="file" type="file" accept=".docx" aria-label="Choose Word document">
+          <input id="file" name="file" type="file" accept=".docx,.pdf" aria-label="Choose Word or PDF document">
         </div>
         <div class="lang-row">
           <label>From<select id="source" name="source_lang"></select></label>
@@ -59,7 +59,7 @@
     <div class="track" role="progressbar" aria-label="Job progress" aria-valuemin="0" aria-valuemax="100"><div class="fill"></div></div>
     <div class="detail"></div>
     <div class="warning" hidden></div>
-    <div class="job-actions"><a class="download" hidden>Download DOCX ↓</a><button type="button" class="cancel" hidden>Cancel</button><button type="button" class="dismiss" hidden>Remove from list</button></div>
+    <div class="job-actions"><a class="download" hidden>Download ↓</a><button type="button" class="cancel" hidden>Cancel</button><button type="button" class="dismiss" hidden>Remove from list</button></div>
   </article>
 </template>
 </body>

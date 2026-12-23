@@ -1,5 +1,8 @@
 """Integration tests: no GPU, internet, or Ollama required."""
 import io
+import json
+from uuid import uuid4
+import pymupdf as pdf
 import threading
 import time
 import tempfile
@@ -8,6 +11,7 @@ from pathlib import Path
 from docx import Document
 from fastapi.testclient import TestClient
 from server import create_app
+from utils.job_output import sha256_file
 
 class FakeTranslator:
     entered = threading.Event()
@@ -38,7 +42,8 @@ class FakeTranslator:
             return text
         type(self).calls += 1
         result = {"The model works.": "Mô hình hoạt động.", "model": "mô hình",
-                  "Hello": "Xin chào", "World": "Thế giới", "BLOCK": "Đã xử lý"}.get(text, "Bản dịch "+text)
+                  "Hello": "Xin chào", "World": "Thế giới", "BLOCK": "Đã xử lý",
+                  "South China Sea": "Biển Nam Trung Hoa", "East China Sea": "Vùng biển phía đông"}.get(text, "Bản dịch "+text)
         self.cache[text] = result
         return result
 
@@ -121,6 +126,109 @@ class WebTests(unittest.TestCase):
         FakeTranslator.release.set()
         self.assertEqual(self.wait(first)["status"],"cancelled")
         self.assertEqual(self.wait(third)["status"],"completed")
+
+    def test_legacy_pdf_download(self):
+        # Simulate an already completed native-PDF job from both older
+        # manifest schemas. Do not invoke a native PDF translation.
+        for output_type_present in (False, True):
+            job_id=uuid4().hex
+            root=self.root/"jobs"/job_id
+            (root/"result").mkdir(parents=True)
+            path=root/"result"/"translated.pdf"
+            with pdf.open() as doc:
+                doc.new_page().insert_text((50,70),"Previously completed.")
+                doc.save(path)
+            manifest={"job_id":job_id,"status":"completed","document_type":"pdf",
+                      "original_name":"Legacy.pdf","source_lang":"en","target_lang":"vi",
+                      "result":{"filename":"translated.pdf","download_name":"Legacy_vi.pdf",
+                                "size_bytes":path.stat().st_size,"sha256":sha256_file(path)}}
+            if output_type_present:
+                manifest.update(output_type="pdf",pdf_mode="native")
+            (root/"manifest.json").write_text(json.dumps(manifest),encoding="utf-8")
+            final=self.client.get("/api/jobs/"+job_id).json()
+            response=self.client.get(final["download"]["url"])
+            self.assertEqual(response.status_code,200)
+            self.assertEqual(response.headers["content-type"],"application/pdf")
+            self.assertIn("Legacy_vi.pdf",response.headers["content-disposition"])
+            self.assertEqual(response.content,path.read_bytes())
+            with path.open("ab") as f:
+                f.write(b"tamper")
+            self.assertEqual(self.client.get(final["download"]["url"]).status_code,409)
+
+    def test_pdf_to_word_and_cache(self):
+        with pdf.open() as d:
+            page=d.new_page(width=500,height=700)
+            page.insert_text((50,70),"The model works.",fontsize=16)
+            payload=d.tobytes()
+        response=self.client.post("/api/jobs", files={"file":("Report.PDF",payload,"application/pdf")},
+                                  data={"source_lang":"en","target_lang":"vi"})
+        self.assertEqual(response.status_code,202,response.text)
+        final=self.wait(response.json()["job_id"])
+        self.assertEqual(final["status"],"completed",final)
+        self.assertEqual(final["document_type"],"pdf")
+        self.assertEqual(final["output_type"],"docx")
+        self.assertNotIn("pdf_mode",final)
+        response=self.client.get(final["download"]["url"])
+        self.assertEqual(response.status_code,200)
+        self.assertIn("wordprocessingml",response.headers["content-type"])
+        self.assertIn("Report_vi.docx",response.headers["content-disposition"])
+        doc=Document(io.BytesIO(response.content))
+        self.assertIn("Mô hình hoạt động.","\n".join(p.text for p in doc.paragraphs))
+        job_dir=self.root/"jobs"/final["job_id"]
+        self.assertTrue((job_dir/"input"/"source.pdf").exists())
+        self.assertTrue((job_dir/"input"/"converted.docx").exists())
+        self.assertTrue((job_dir/"input"/"prepared.docx").exists())
+        self.assertTrue((job_dir/"reports"/"conversion_report.json").exists())
+        self.assertFalse((job_dir/"result"/"translated.pdf").exists())
+        again=self.client.post("/api/jobs",files={"file":("Report.pdf",payload)},
+                               data={"source_lang":"en","target_lang":"vi"})
+        self.assertEqual(again.status_code,202)
+        repeated=self.wait(again.json()["job_id"])
+        self.assertEqual(repeated["cache"]["misses"],0)
+        self.assertEqual(repeated["output_type"],"docx")
+        self.assertEqual(self.client.post("/api/jobs",files={"file":("wrong.pdf",b"invalid")}).status_code,400)
+        path=job_dir/"result"/"translated.docx"
+        with path.open("ab") as f:
+            f.write(b"tamper")
+        self.assertEqual(self.client.get(final["download"]["url"]).status_code,409)
+
+    def test_no_mode_selector_or_api_field(self):
+        html=self.client.get("/").text
+        js=self.client.get("/static/app.js").text
+        self.assertNotIn("pdf-mode",html)
+        self.assertNotIn("pdf-mode",js)
+        schema=self.client.get("/openapi.json").json()
+        operation=schema["paths"]["/api/jobs"]["post"]
+        self.assertNotIn("pdf_mode",json.dumps(operation))
+        body=operation["requestBody"]["content"]["multipart/form-data"]["schema"]
+        name=body["$ref"].rsplit("/",1)[-1]
+        self.assertNotIn("pdf_mode",schema["components"]["schemas"][name]["properties"])
+
+    def test_terminology_in_document_and_report(self):
+        response=self.submit("South China Sea")
+        final=self.wait(response.json()["job_id"])
+        self.assertEqual(final["status"],"completed",final)
+        self.assertEqual(final["terminology_summary"]["corrections"],1)
+        output=self.client.get(final["download"]["url"])
+        self.assertEqual(Document(io.BytesIO(output.content)).paragraphs[0].text,"Biển Đông")
+        report=json.loads((self.root/"jobs"/final["job_id"]/"reports"/"terminology_report.json").read_text(encoding="utf-8"))
+        self.assertEqual(report["records"][0]["corrections"][0]["to"],"Biển Đông")
+        response=self.submit("East China Sea")
+        review=self.wait(response.json()["job_id"])
+        self.assertEqual(review["status"],"completed_with_warnings",review)
+        self.assertEqual(review["warnings"]["terminology_missing"],1)
+
+    def test_pdf_without_native_text(self):
+        with pdf.open() as d:
+            p=d.new_page()
+            p.draw_rect(pdf.Rect(30,30,150,150))
+            payload=d.tobytes()
+        response=self.client.post("/api/jobs",files={"file":("scan.pdf",payload)})
+        self.assertEqual(response.status_code,202)
+        final=self.wait(response.json()["job_id"])
+        self.assertEqual(final["status"],"failed")
+        self.assertIn("OCR",final["error"])
+        self.assertNotIn("download",final)
 
     def test_failed_and_bad_upload(self):
         bad=self.client.post("/api/jobs",files={"file":("fake.docx",b"not zip")})

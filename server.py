@@ -53,7 +53,7 @@ def recover_interrupted(jobs_root):
             data = json.loads(path.read_text(encoding="utf-8"))
             if data.get("submitted_via") != "web" or data.get("status") not in {"pending", "processing"}:
                 continue
-            for name in (".translated.tmp.docx", "translated.docx"):
+            for name in (".translated.tmp.docx", "translated.docx", ".translated.tmp.pdf", "translated.pdf"):
                 (path.parent / "result" / name).unlink(missing_ok=True)
             now = datetime.now(timezone.utc).isoformat()
             data.update(status="failed", stage="finished", result=None, updated_at=now,
@@ -121,8 +121,8 @@ def create_app(*, jobs_root=JOBS_ROOT, cache_path=CACHE_PATH,
     def public_job(data):
         # Deliberate allowlist: no source text, debug reports, local paths, or checksums.
         fields = ("job_id", "status", "stage", "progress", "original_name", "source_lang",
-                  "target_lang", "model_key", "created_at", "updated_at", "finished_at",
-                  "extracted_segments", "skipped_paragraphs", "cache", "warnings", "error")
+                  "target_lang", "document_type", "output_type", "model_key", "created_at", "updated_at", "finished_at",
+                  "extracted_segments", "skipped_paragraphs", "cache", "terminology_summary", "warnings", "error")
         result = {key: data[key] for key in fields if key in data}
         result.update(app.state.queue.status(data["job_id"]))
         if data["status"] in READY and data.get("result"):
@@ -156,8 +156,9 @@ def create_app(*, jobs_root=JOBS_ROOT, cache_path=CACHE_PATH,
     def submit(file: UploadFile = File(...), source_lang: str = Form("en"),
                target_lang: str = Form("vi"), model_key: str = Form(DEFAULT_MODEL)):
         name = file.filename or ""
-        if not name.lower().endswith(".docx"):
-            raise HTTPException(400, "Only .docx files are supported")
+        extension = Path(name.replace("\\", "/")).suffix.lower()
+        if extension not in {".docx", ".pdf"}:
+            raise HTTPException(400, "Only .docx and .pdf files are supported")
         if source_lang not in LANGUAGES or target_lang not in LANGUAGES or source_lang == target_lang:
             raise HTTPException(400, "Choose two different supported languages")
         if model_key not in MODELS:
@@ -170,9 +171,16 @@ def create_app(*, jobs_root=JOBS_ROOT, cache_path=CACHE_PATH,
                 while block := file.file.read(1024 * 1024):
                     size += len(block)
                     if size > MAX_UPLOAD_BYTES:
-                        raise HTTPException(413, "DOCX exceeds 25 MiB")
+                        raise HTTPException(413, "Document exceeds 25 MiB")
                     target.write(block)
-            check_docx(job.source_path)
+            if extension == ".docx":
+                check_docx(job.source_path)
+            else:
+                # Full parsing happens in the single document worker; do not
+                # run PyMuPDF concurrently in upload threads.
+                with job.source_path.open("rb") as stream:
+                    if not stream.read(5) == b"%PDF-":
+                        raise ValueError("Invalid PDF header")
             job.update(submitted_via="web", model_key=model_key,
                        input_size_bytes=size, input_sha256=sha256_file(job.source_path))
             app.state.queue.submit(job, model_key)
@@ -207,7 +215,7 @@ def create_app(*, jobs_root=JOBS_ROOT, cache_path=CACHE_PATH,
             path, filename = get_download_path(jobs_root, job_id)
         except (ValueError, OSError):
             raise HTTPException(409, "Verified output is not available")
-        return FileResponse(path, filename=filename, media_type=DOCX_MIME)
+        return FileResponse(path, filename=filename, media_type="application/pdf" if path.suffix == ".pdf" else DOCX_MIME)
 
     return app
 

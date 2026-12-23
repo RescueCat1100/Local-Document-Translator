@@ -1,0 +1,164 @@
+[
+  {
+    "source": [
+      "South China Sea"
+    ],
+    "target": "Biển Đông",
+    "avoid": [
+      "Biển Nam Trung Hoa",
+      "Biển Nam Trung Quốc",
+      "Biển Nam Hải"
+    ]
+  },
+  {
+    "source": [
+      "East China Sea"
+    ],
+    "target": "Biển Hoa Đông",
+    "avoid": [
+      "Biển Đông Trung Quốc",
+      "Biển Đông Trung Hoa"
+    ]
+  },
+  {
+    "source": [
+      "Paracel Islands",
+      "Paracel Archipelago"
+    ],
+    "target": "quần đảo Hoàng Sa",
+    "avoid": [
+      "quần đảo Tây Sa",
+      "quần đảo Paracel"
+    ]
+  },
+  {
+    "source": [
+      "Spratly Islands",
+      "Spratly Archipelago"
+    ],
+    "target": "quần đảo Trường Sa",
+    "avoid": [
+      "quần đảo Nam Sa",
+      "quần đảo Spratly"
+    ]
+  },
+  {
+    "source": [
+      "Gulf of Tonkin"
+    ],
+    "target": "Vịnh Bắc Bộ",
+    "avoid": [
+      "Vịnh Bắc Việt",
+      "Vịnh Tonkin"
+    ]
+  },
+  {
+    "source": [
+      "Taiwan Strait"
+    ],
+    "target": "eo biển Đài Loan",
+    "avoid": []
+  },
+  {
+    "source": [
+      "United Nations Security Council",
+      "UN Security Council"
+    ],
+    "target": "Hội đồng Bảo an Liên Hợp Quốc",
+    "avoid": [
+      "Hội đồng An ninh Liên Hợp Quốc",
+      "Hội đồng Bảo mật Liên Hợp Quốc"
+    ]
+  },
+  {
+    "source": [
+      "Association of Southeast Asian Nations"
+    ],
+    "target": "Hiệp hội các quốc gia Đông Nam Á",
+    "avoid": []
+  },
+  {
+    "source": [
+      "United Nations Convention on the Law of the Sea"
+    ],
+    "target": "Công ước Liên Hợp Quốc về Luật Biển",
+    "avoid": []
+  },
+  {
+    "source": [
+      "exclusive economic zone",
+      "exclusive economic zones"
+    ],
+    "target": "vùng đặc quyền kinh tế",
+    "avoid": [
+      "vùng kinh tế độc quyền"
+    ]
+  },
+  {
+    "source": [
+      "territorial waters",
+      "territorial sea"
+    ],
+    "target": "lãnh hải",
+    "avoid": []
+  },
+  {
+    "source": [
+      "comprehensive strategic partnership"
+    ],
+    "target": "quan hệ đối tác chiến lược toàn diện",
+    "avoid": []
+  },
+  {
+    "source": [
+      "bilateral relations"
+    ],
+    "target": "quan hệ song phương",
+    "avoid": []
+  },
+  {
+    "source": [
+      "Belt and Road Initiative"
+    ],
+    "target": "Sáng kiến Vành đai và Con đường",
+    "avoid": []
+  },
+  {
+    "source": [
+      "one-China policy",
+      "one China policy"
+    ],
+    "target": "chính sách một Trung Quốc",
+    "avoid": []
+  },
+  {
+    "source": [
+      "one-China principle",
+      "one China principle"
+    ],
+    "target": "nguyên tắc một Trung Quốc",
+    "avoid": []
+  },
+  {
+    "source": [
+      "freedom of navigation"
+    ],
+    "target": "tự do hàng hải",
+    "avoid": []
+  },
+  {
+    "source": [
+      "rules-based international order"
+    ],
+    "target": "trật tự quốc tế dựa trên luật lệ",
+    "avoid": []
+  },
+  {
+    "source": [
+      "United Nations General Assembly",
+      "UN General Assembly"
+    ],
+    "target": "Đại hội đồng Liên Hợp Quốc",
+    "avoid": []
+  }
+]

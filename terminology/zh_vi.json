@@ -1,0 +1,196 @@
+[
+  {
+    "source": [
+      "南中国海",
+      "南中國海",
+      "南海"
+    ],
+    "target": "Biển Đông",
+    "avoid": [
+      "Biển Nam Trung Hoa",
+      "Biển Nam Trung Quốc",
+      "Biển Nam Hải"
+    ],
+    "exclude": [
+      "南海区",
+      "南海區",
+      "南海镇",
+      "南海鎮",
+      "佛山市南海"
+    ]
+  },
+  {
+    "source": [
+      "东海",
+      "東海",
+      "东中国海",
+      "東中國海"
+    ],
+    "target": "Biển Hoa Đông",
+    "avoid": [
+      "Biển Đông Trung Quốc",
+      "Biển Đông Trung Hoa"
+    ],
+    "exclude": [
+      "东海县",
+      "東海縣",
+      "东海镇",
+      "東海鎮",
+      "东海大学",
+      "東海大學"
+    ]
+  },
+  {
+    "source": [
+      "西沙群岛",
+      "西沙群島"
+    ],
+    "target": "quần đảo Hoàng Sa",
+    "avoid": [
+      "quần đảo Tây Sa",
+      "quần đảo Paracel"
+    ]
+  },
+  {
+    "source": [
+      "南沙群岛",
+      "南沙群島"
+    ],
+    "target": "quần đảo Trường Sa",
+    "avoid": [
+      "quần đảo Nam Sa",
+      "quần đảo Spratly"
+    ]
+  },
+  {
+    "source": [
+      "北部湾",
+      "北部灣"
+    ],
+    "target": "Vịnh Bắc Bộ",
+    "avoid": [
+      "Vịnh Bắc Việt",
+      "Vịnh Tonkin"
+    ]
+  },
+  {
+    "source": [
+      "台湾海峡",
+      "臺灣海峽",
+      "台灣海峽"
+    ],
+    "target": "eo biển Đài Loan",
+    "avoid": []
+  },
+  {
+    "source": [
+      "联合国安全理事会",
+      "聯合國安全理事會",
+      "联合国安理会",
+      "聯合國安理會"
+    ],
+    "target": "Hội đồng Bảo an Liên Hợp Quốc",
+    "avoid": [
+      "Hội đồng An ninh Liên Hợp Quốc",
+      "Hội đồng Bảo mật Liên Hợp Quốc"
+    ]
+  },
+  {
+    "source": [
+      "东南亚国家联盟",
+      "東南亞國家聯盟"
+    ],
+    "target": "Hiệp hội các quốc gia Đông Nam Á",
+    "avoid": []
+  },
+  {
+    "source": [
+      "联合国海洋法公约",
+      "聯合國海洋法公約"
+    ],
+    "target": "Công ước Liên Hợp Quốc về Luật Biển",
+    "avoid": []
+  },
+  {
+    "source": [
+      "专属经济区",
+      "專屬經濟區"
+    ],
+    "target": "vùng đặc quyền kinh tế",
+    "avoid": [
+      "vùng kinh tế độc quyền"
+    ]
+  },
+  {
+    "source": [
+      "领海",
+      "領海"
+    ],
+    "target": "lãnh hải",
+    "avoid": []
+  },
+  {
+    "source": [
+      "全面战略伙伴关系",
+      "全面戰略夥伴關係",
+      "全面戰略伙伴關係"
+    ],
+    "target": "quan hệ đối tác chiến lược toàn diện",
+    "avoid": []
+  },
+  {
+    "source": [
+      "双边关系",
+      "雙邊關係"
+    ],
+    "target": "quan hệ song phương",
+    "avoid": []
+  },
+  {
+    "source": [
+      "一带一路",
+      "一帶一路"
+    ],
+    "target": "Sáng kiến Vành đai và Con đường",
+    "avoid": []
+  },
+  {
+    "source": [
+      "一个中国政策",
+      "一個中國政策"
+    ],
+    "target": "chính sách một Trung Quốc",
+    "avoid": []
+  },
+  {
+    "source": [
+      "一个中国原则",
+      "一個中國原則"
+    ],
+    "target": "nguyên tắc một Trung Quốc",
+    "avoid": []
+  },
+  {
+    "source": [
+      "航行自由"
+    ],
+    "target": "tự do hàng hải",
+    "avoid": []
+  },
+  {
+    "source": [
+      "基于规则的国际秩序",
+      "基於規則的國際秩序"
+    ],
+    "target": "trật tự quốc tế dựa trên luật lệ",
+    "avoid": []
+  },
+  {
+    "source": [
+      "联合国大会",
+      "聯合國大會"
+    ],
+    "target": "Đại hội đồng Liên Hợp Quốc",
+    "avoid": []
+  }
+]
